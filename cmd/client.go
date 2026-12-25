@@ -1192,7 +1192,7 @@ func startLocalProxy(ctx context.Context, localAddr string, wg *sync.WaitGroup) 
 				return openDynamicStream(addr)
 			},
 		},
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		CheckRedirect: stopControlRedirect,
 	}
 
 	// A plain handler, not http.ServeMux: ServeMux cannot route CONNECT
@@ -1340,7 +1340,7 @@ func registerClient(ctx context.Context, state *clientState, token string) bool 
 
 	tr := state.routeTransport()
 	defer tr.CloseIdleConnections()
-	client := &http.Client{Timeout: state.connectionBudget(), Transport: tr, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := &http.Client{Timeout: state.connectionBudget(), Transport: tr, CheckRedirect: stopControlRedirect}
 
 	var res registerResponse
 
@@ -2359,7 +2359,7 @@ func requestP2PConnection(state *clientState, peerID string) {
 // per request would leak its idle connections and goroutines.
 func (state *clientState) p2pOwnerLookupClient() *http.Client {
 	state.p2pLookupOnce.Do(func() {
-		state.p2pLookupClient = &http.Client{Timeout: 10 * time.Second, Transport: state.routeTransport()}
+		state.p2pLookupClient = &http.Client{Timeout: 10 * time.Second, Transport: state.routeTransport(), CheckRedirect: stopControlRedirect}
 	})
 	return state.p2pLookupClient
 }

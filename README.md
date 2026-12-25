@@ -1016,9 +1016,10 @@ Available on main HTTPS endpoint:
 | Endpoint | Description |
 |----------|-------------|
 | `/health` | Returns `{"status":"healthy"}` |
-| `/ready` | Returns `{"status":"ready","clients":N}` |
-| `/stats` | Text format server stats |
-| `/metrics` | Prometheus metrics |
+| `/ready` | Returns `{"status":"ready"}` |
+| `/stats` | Text format server stats (admin) |
+| `/status` | JSON server and tunnel details (admin) |
+| `/metrics` | Prometheus metrics (admin) |
 
 ### Health Check
 

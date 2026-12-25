@@ -649,7 +649,7 @@ func logRequest(requestData []byte, clientIP string, subdomain string) {
 	}
 
 	method := parts[0]
-	path := parts[1]
+	path, _, _ := strings.Cut(parts[1], "?")
 
 	timestamp := time.Now().Format("2006-01-02 15:04:05")
 	log.Printf("[REQUEST] %s %s %s %s %s.%s", timestamp, clientIP, method, path, subdomain, serverDomain)
@@ -1301,16 +1301,13 @@ func waitForProxyConnectionTLS(ctx context.Context, proxyPort int, exporter tele
 			case "/ready":
 				w.Header().Set("Content-Type", "application/json")
 				w.WriteHeader(http.StatusOK)
-				clientCount := legacyClientRegistry.Len()
-				w.Write([]byte(fmt.Sprintf(`{"status":"ready","clients":%d}`, clientCount)))
+				w.Write([]byte(`{"status":"ready"}`))
 				return
 			case "/stats":
-				clientCount := legacyClientRegistry.Len()
-				w.Header().Set("Content-Type", "text/plain")
-				w.WriteHeader(http.StatusOK)
-				w.Write([]byte("xrok Server Stats\n"))
-				w.Write([]byte("=================\n"))
-				w.Write([]byte(fmt.Sprintf("Active Clients: %d\n", clientCount)))
+				serverAuthMiddleware(func(w http.ResponseWriter, r *http.Request) {
+					w.Header().Set("Content-Type", "text/plain")
+					fmt.Fprintf(w, "xrok Server Stats\n=================\nActive Clients: %d\n", legacyClientRegistry.Len())
+				})(w, r)
 				return
 			case "/status":
 				serverAuthMiddleware(serverStatusHandler)(w, r)
@@ -1470,7 +1467,7 @@ func serverStatusHandler(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(ServerStatus{
 		Status:  "healthy",
 		Uptime:  time.Since(deps.StartTime).Round(time.Second).String(),
-		Version: "2.0.0",
+		Version: Version,
 		Clients: clients,
 		Tunnels: tunnels,
 	})

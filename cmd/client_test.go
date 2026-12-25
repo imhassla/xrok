@@ -181,3 +181,28 @@ func TestFetchViaP2PLooksUpOwnerOnRegistrationPort(t *testing.T) {
 		t.Fatal("owner lookup client is not reused")
 	}
 }
+
+func TestP2POwnerLookupRejectsRedirect(t *testing.T) {
+	srv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/lookup" {
+			t.Error("owner lookup followed a redirect")
+			return
+		}
+		http.Redirect(w, r, "/other", http.StatusFound)
+	}))
+	defer srv.Close()
+	state := &clientState{TLSConfig: srv.Client().Transport.(*http.Transport).TLSClientConfig}
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/lookup", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-API-Token", "test-only")
+	resp, err := state.p2pOwnerLookupClient().Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusFound {
+		t.Fatalf("unexpected response: %s", resp.Status)
+	}
+}

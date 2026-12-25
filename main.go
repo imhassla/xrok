@@ -9,7 +9,7 @@ import (
 	"xrok/cmd/logger"
 )
 
-const version = "2.0.0"
+const version = cmd.Version
 
 func main() {
 	if len(os.Args) < 2 {
@@ -82,7 +82,7 @@ func runInit(args []string) {
 		return
 	}
 
-	if err := os.WriteFile(filename, []byte(content), 0644); err != nil {
+	if err := os.WriteFile(filename, []byte(content), 0600); err != nil {
 		log.Error("Failed to write config file: %v", err)
 		os.Exit(1)
 	}

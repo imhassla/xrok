@@ -261,6 +261,18 @@ client_identities:
 		return resp.StatusCode == http.StatusOK
 	})
 
+	assertControlStatus(t, tlsClient, port, "/stats", "", nil, http.StatusUnauthorized)
+	assertControlStatus(t, tlsClient, port, "/stats", "alice-secret", nil, http.StatusForbidden)
+	ready, err := tlsClient.Get(fmt.Sprintf("https://localhost:%d/ready", port))
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := io.ReadAll(ready.Body)
+	ready.Body.Close()
+	if err != nil || string(data) != `{"status":"ready"}` {
+		t.Fatalf("ready: %q (%v)", data, err)
+	}
+
 	client := startProcess(t, tmp, nil, binary,
 		"client", "--server", "localhost", "--rp", fmt.Sprint(port),
 		"--ca-cert", caFile, "--token", "alice-secret", "--id", "alice",

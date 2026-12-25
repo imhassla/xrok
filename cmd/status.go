@@ -12,6 +12,12 @@ import (
 	"xrok/cmd/logger"
 )
 
+// Version is shared by the CLI and the control API.
+const Version = "2.0.1"
+
+// Control requests can carry X-API-Token. Never forward it to another URL.
+func stopControlRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+
 // ServerStatus represents the server status response
 type ServerStatus struct {
 	Status      string         `json:"status"`
@@ -54,23 +60,23 @@ func RunStatus(args []string) {
 	}
 
 	// Try to fetch status from server
-	statusURL := fmt.Sprintf("https://%s:%d/status", *serverAddr, *serverPort)
-	healthURL := fmt.Sprintf("https://%s:%d/health", *serverAddr, *serverPort)
+	baseURL := "https://" + serverAuthority(*serverAddr, *serverPort)
 	rootCAs, err := loadRootCAs(*caCert)
 	if err != nil {
 		log.Error("Failed to load CA certificate: %v", err)
-		return
+		os.Exit(1)
 	}
 
 	client := &http.Client{
-		Timeout: 10 * time.Second,
+		CheckRedirect: stopControlRedirect,
+		Timeout:       10 * time.Second,
 		Transport: &http.Transport{
 			TLSClientConfig: &tls.Config{InsecureSkipVerify: *insecure, RootCAs: rootCAs, MinVersion: tls.VersionTLS12},
 		},
 	}
 
 	// Check health first
-	healthResp, err := client.Get(healthURL)
+	healthResp, err := client.Get(baseURL + "/health")
 	if err != nil {
 		log.Error("Cannot connect to server: %v", err)
 		os.Exit(1)
@@ -83,12 +89,25 @@ func RunStatus(args []string) {
 	}
 
 	// Try to get detailed status
-	statusReq, _ := http.NewRequest(http.MethodGet, statusURL, nil)
+	statusReq, err := http.NewRequest(http.MethodGet, baseURL+"/status", nil)
+	if err != nil {
+		log.Error("Invalid status URL: %v", err)
+		os.Exit(1)
+	}
 	if *apiToken != "" {
 		statusReq.Header.Set("X-API-Token", *apiToken)
 	}
 	statusResp, err := client.Do(statusReq)
-	if err != nil || statusResp.StatusCode != http.StatusOK {
+	if err != nil {
+		log.Error("Status request failed: %v", err)
+		os.Exit(1)
+	}
+	defer statusResp.Body.Close()
+	if statusResp.StatusCode != http.StatusOK {
+		if *apiToken != "" || (statusResp.StatusCode != http.StatusUnauthorized && statusResp.StatusCode != http.StatusForbidden) {
+			log.Error("Status request failed: %s", statusResp.Status)
+			os.Exit(1)
+		}
 		// Fallback to basic health info
 		if *jsonOutput {
 			fmt.Println(`{"status":"healthy"}`)
@@ -97,8 +116,6 @@ func RunStatus(args []string) {
 		}
 		return
 	}
-	defer statusResp.Body.Close()
-
 	var status ServerStatus
 	if err := json.NewDecoder(statusResp.Body).Decode(&status); err != nil {
 		log.Error("Failed to parse status response: %v", err)
